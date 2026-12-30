@@ -1,0 +1,50 @@
+[moot-system]
+repository = "https://github.com/codedaptive/moot-system"
+tag = "v1.1.9"
+commit = "b130a2b44d4d492eeb189b7f1415c9bedfbeba55"
+license = "LICENSE"
+notices = ["NOTICE", "docs/LICENSES_THIRD_PARTY.md"]
+
+[moot-system.persistence-kit]
+manifest = "packages/kits/PersistenceKit/rust/Cargo.toml"
+version = "0.1.0"
+manifest_license = "MIT OR Apache-2.0"
+
+[moot-system.persistence-kit.dependencies]
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+sqlcipher = { path = "../../../libs/SQLCipher/rust" }
+estate-encryption = { path = "../../../libs/EstateEncryption/rust" }
+rusqlite = { version = "0.31", features = ["sqlcipher", "limits", "modern_sqlite"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = "0.4"
+postgres = { version = "0.19", features = ["with-uuid-1", "with-chrono-0_4"] }
+aes-gcm = { version = "=0.10.3", features = ["aes"] }
+postgres-native-tls = "0.5"
+native-tls = "0.2"
+
+[moot-system.persistence-kit.target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[moot-system.estate-encryption]
+manifest = "packages/libs/EstateEncryption/rust/Cargo.toml"
+version = "0.1.0"
+
+[moot-system.sqlcipher]
+manifest = "packages/libs/SQLCipher/rust/Cargo.toml"
+version = "0.1.0"
+native_source = "packages/libs/SQLCipher/Sources/SQLCipher"
+native_license = "packages/libs/SQLCipher/Sources/SQLCipher/LICENSE.md"
+
+[moot-core]
+repository = "https://github.com/codedaptive/moot-core"
+tag = "v1.1.9"
+commit = "2fbefc04fe270c41b33640dea40355afe4a20ed1"
+license = "LICENSE"
+notices = ["NOTICE", "docs/LICENSES_THIRD_PARTY.md"]
+
+[moot-core.substrate-types]
+manifest = "packages/libs/SubstrateTypes/rust/Cargo.toml"
+
+[moot-core.intellectus-lib]
+manifest = "packages/libs/IntellectusLib/rust/Cargo.toml"

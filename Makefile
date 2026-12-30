@@ -91,14 +91,38 @@ endef
 
 define verify_consumer
 import json, os, sys
+from collections import Counter
 from pathlib import Path
+
+def verify_sqlcipher(package, directory):
+    if package["links"] is not None:
+        sys.exit("ccstorlib-sqlcipher must not declare a second native link")
+    scripts = [Path(t["src_path"]).resolve() for t in package["targets"] if "custom-build" in t["kind"]]
+    if scripts != [directory / "build.rs"]:
+        sys.exit(f"expected package-local SQLCipher build script, found {scripts}")
+    for relative in ("build.rs", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md",
+                     "Sources/SQLCipher/LICENSE.md", "Sources/SQLCipher/sqlite3.c",
+                     "Sources/SQLCipher/include/sqlite3.h"):
+        path = directory / relative
+        if path.resolve() != path or not path.is_file() or not path.stat().st_size:
+            sys.exit(f"missing, empty or non-local SQLCipher package file: {path}")
+
+runtime = sys.argv[1] == "runtime"
 scratch = Path(os.environ["CONSUMER_MANIFEST"]).resolve().parents[1]
 expected = {"ccstorlib": scratch / "package"}
 if "CCSTORLIB_UNPACKED_SET" in os.environ:
     expected.update((path.name, path) for path in (scratch / "support").iterdir())
 missing = set(expected)
-for package in json.load(sys.stdin)["packages"]:
+if runtime:
+    missing.discard("ccstorlib-persistence-kit-schema-migrations")
+graph = json.load(sys.stdin)
+resolved = {node["id"]: node["features"] for node in graph["resolve"]["nodes"]}
+engines = Counter()
+for package in graph["packages"]:
+    if package["id"] not in resolved:
+        continue
     name = package["name"]
+    features = resolved[package["id"]]
     directory = Path(package["manifest_path"]).resolve().parent
     if name in expected and (package["source"] or directory != expected[name]):
         sys.exit(f"did not resolve unpacked {name}: {directory}")
@@ -110,10 +134,23 @@ for package in json.load(sys.stdin)["packages"]:
             sys.exit(f"Git dependency: {edge['name']}")
         if edge.get("path") and not Path(edge["path"]).resolve().is_relative_to(scratch):
             sys.exit(f"dependency outside consumer scratch: {edge['path']}")
-    if sys.argv[1] == "runtime" and name.replace("-", "_").endswith("persistence_kit_schema_migrations"):
+    if runtime and name.replace("-", "_").endswith("persistence_kit_schema_migrations"):
         sys.exit("runtime includes installer migrations")
+    if name == "ccstorlib" and ("migrations" in features) == runtime:
+        sys.exit(f"unexpected migrations feature selection for {sys.argv[1]}: {features}")
+    if name in ("libsqlite3-sys", "ccstorlib-sqlcipher"):
+        engines[name] += 1
+    if name == "libsqlite3-sys":
+        if package["links"] != "sqlite3" or "sqlcipher" not in features or "bundled" in features:
+            sys.exit(f"unexpected SQLite engine configuration: {package['links']}, {features}")
+    elif package["links"] in ("sqlite3", "sqlcipher"):
+        sys.exit(f"unexpected SQLite link declaration: {name}")
+    if name == "ccstorlib-sqlcipher":
+        verify_sqlcipher(package, directory)
 if missing:
     sys.exit(f"unresolved unpacked packages: {sorted(missing)}")
+if engines != {"libsqlite3-sys": 1, "ccstorlib-sqlcipher": 1}:
+    sys.exit(f"expected one SQLite sys crate and one SQLCipher wrapper, resolved {dict(engines)}")
 endef
 
 packaged-runtime: mode = runtime
@@ -128,9 +165,32 @@ consumer-inputs:
 	graph=$$(CARGO_TARGET_DIR="$$CONSUMER_TARGET" $(CARGO) metadata --format-version 1 $(consumer_args)); \
 	printf '%s\n' "$$graph" | python3 -I -c "$$VERIFY_CONSUMER" "$(mode)"
 
+define verify_native_build
+import os, sys
+from pathlib import Path
+target = Path(os.environ["CONSUMER_TARGET"]).resolve()
+outputs = list(target.rglob("build/ccstorlib-sqlcipher-*/output"))
+if len(outputs) != 1:
+    sys.exit(f"expected one SQLCipher build in the fresh runtime target, found {outputs}")
+output = outputs[0]
+directives = output.read_text().splitlines()
+if "cargo:rustc-link-lib=static:+whole-archive=sqlcipher" not in directives:
+    sys.exit("packaged SQLCipher build did not request its static archive")
+archives = [output.parent / "out" / name for name in ("libsqlcipher.a", "sqlcipher.lib")]
+if not any(path.is_file() and path.stat().st_size for path in archives):
+    sys.exit(f"no SQLCipher archive built beside {output}")
+if "CCSTORLIB_UNPACKED_SET" in os.environ:
+    native = target.parents[1] / "support/ccstorlib-sqlcipher/Sources/SQLCipher"
+    inputs = {Path(line.split("=", 1)[1]).resolve() for line in directives if line.startswith("cargo:rerun-if-changed=")}
+    if not {native / "sqlite3.c", native / "include"} <= inputs:
+        sys.exit(f"SQLCipher build did not register the package-local inputs under {native}")
+endef
+
+packaged-runtime: export VERIFY_NATIVE_BUILD = $(verify_native_build)
 packaged-runtime: consumer-inputs
 	@set -e; $(counted); \
-	run_counted $(CARGO) test --locked $(consumer_args) --target-dir "$$CONSUMER_TARGET" --test runtime
+	run_counted $(CARGO) test --locked $(consumer_args) --target-dir "$$CONSUMER_TARGET" --test runtime; \
+	python3 -I -c "$$VERIFY_NATIVE_BUILD"
 
 packaged-installer: consumer-inputs
 	$(CARGO) check --locked $(consumer_args) --target-dir "$$CONSUMER_TARGET" --bin installer

@@ -1,0 +1,21 @@
+[package]
+name = "ccstorlib-packaged-consumer"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+
+[features]
+installer = ["ccstorlib/migrations"]
+
+[dependencies]
+ccstorlib = { path = "../package", default-features = false }
+
+[[test]]
+name = "runtime"
+path = "runtime.rs"
+
+[[bin]]
+name = "installer"
+path = "installer.rs"
+required-features = ["installer"]
