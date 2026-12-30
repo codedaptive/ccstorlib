@@ -1,0 +1,35 @@
+[package]
+name = "ccstorlib-persistence-kit"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Storage support library for ccstorlib"
+license = "MIT OR Apache-2.0"
+include = ["src/**", "LICENSE", "NOTICE", "build.rs"]
+
+[lib]
+name = "persistence_kit"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[features]
+pg-test-support = []
+test-support = ["pg-test-support", "estate-encryption/test-init-seam"]
+
+[dependencies]
+substrate-types = { package = "ccstorlib-substrate-types", path = "../ccstorlib-substrate-types", version = "=1.0.0-skeleton" }
+uuid = { version = "1", features = ["v4"] }
+rusqlite = { version = "0.31", features = ["sqlcipher", "limits", "modern_sqlite"] }
+sqlcipher = { path = "../ccstorlib-sqlcipher", package = "ccstorlib-sqlcipher", version = "=0.1.0" }
+estate-encryption = { path = "../ccstorlib-estate-encryption", package = "ccstorlib-estate-encryption", version = "=0.1.0" }
+intellectus-lib = { package = "ccstorlib-intellectus-lib", path = "../ccstorlib-intellectus-lib", version = "=0.1.0" }
+chrono = "0.4"
+postgres = { version = "0.19", features = ["with-uuid-1", "with-chrono-0_4"] }
+aes-gcm = { version = "=0.10.3", features = ["aes"] }
+postgres-native-tls = "0.5"
+native-tls = "0.2"
+
+[target]
+"cfg(unix)" = { dependencies = { libc = "0.2" } }

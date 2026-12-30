@@ -1,0 +1,20 @@
+[package]
+name = "ccstorlib-sqlcipher"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Native encrypted database engine for ccstorlib"
+license = "Apache-2.0 AND BSD-3-Clause"
+include = ["src/**", "LICENSE", "NOTICE", "build.rs", "Sources/SQLCipher/**", "LICENSES_THIRD_PARTY.md"]
+
+[lib]
+name = "sqlcipher"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+openssl-sys = { version = "0.9", features = ["vendored"] }
+
+[build-dependencies]
+cc = "1"

@@ -1,0 +1,16 @@
+[package]
+name = "ccstorlib-intellectus-lib"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Storage support library for ccstorlib"
+license = "MIT OR Apache-2.0"
+include = ["src/**", "LICENSE", "NOTICE", "build.rs"]
+
+[lib]
+name = "intellectus_lib"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
