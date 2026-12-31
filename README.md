@@ -1,3 +1,5 @@
+<img src="docs/assets/ccstorlib-hero.png" alt="Code Chi ccstorlib. One storage API for every tool." width="100%">
+
 # Code Chi storage library (ccstorlib)
 
 [![crates.io](https://img.shields.io/crates/v/ccstorlib.svg)](https://crates.io/crates/ccstorlib)
