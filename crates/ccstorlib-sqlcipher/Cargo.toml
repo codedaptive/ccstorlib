@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.75"
 description = "Native encrypted database engine for ccstorlib"
 license = "Apache-2.0 AND BSD-3-Clause"
-include = ["src/**", "LICENSE", "NOTICE", "build.rs", "Sources/SQLCipher/**", "LICENSES_THIRD_PARTY.md"]
+include = ["src/**", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md", "build.rs", "Sources/SQLCipher/**"]
 
 [lib]
 name = "sqlcipher"
@@ -18,3 +18,6 @@ openssl-sys = { version = "0.9", features = ["vendored"] }
 
 [build-dependencies]
 cc = "1"
+
+[features]
+test-support = []

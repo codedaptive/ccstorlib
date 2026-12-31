@@ -5,7 +5,7 @@ edition = "2021"
 rust-version = "1.75"
 description = "Storage support library for ccstorlib"
 license = "MIT OR Apache-2.0"
-include = ["src/**", "LICENSE", "NOTICE", "build.rs"]
+include = ["src/**", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md", "build.rs"]
 
 [lib]
 name = "substrate_types"

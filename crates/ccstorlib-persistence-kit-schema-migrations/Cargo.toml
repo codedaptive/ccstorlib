@@ -1,0 +1,20 @@
+[package]
+name = "ccstorlib-persistence-kit-schema-migrations"
+autotests = false
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+description = "Storage support library for ccstorlib"
+include = ["src/**", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md", "build.rs"]
+
+[lib]
+name = "persistence_kit_schema_migrations"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["cache", "sqlcipher", "limits", "modern_sqlite"] }
+persistence-kit = { path = "../ccstorlib-persistence-kit", package = "ccstorlib-persistence-kit", version = "=0.1.0" }
+postgres = "0.19"
