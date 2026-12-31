@@ -1,3 +1,5 @@
+<img src="docs/assets/ccstorlib-hero.png" alt="Code Chi ccstorlib. One storage API for every tool." width="100%">
+
 # ccstorlib
 
 Rust storage components for Code Chi, packaged from the public MOOT SDK 1.2.0.
