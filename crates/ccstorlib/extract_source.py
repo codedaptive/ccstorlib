@@ -22,6 +22,8 @@ def _pinned_digests(revision):
 
 def _relocate_sources(files, build_script, digests):
     """Point the SQLCipher source paths inside the crate, checking each original against any locked digest."""
+    if digests and _VERSION_SOURCE not in files:
+        raise ValueError(f"{_VERSION_SOURCE} is missing from the pinned revision")
     changes = [(build_script, _BUILD_OLD, _BUILD_NEW, "original_build_sha256")]
     if _VERSION_SOURCE in files:
         changes.append((_VERSION_SOURCE, _VERSION_OLD, _VERSION_NEW, "original_engine_version_sha256"))

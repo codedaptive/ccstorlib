@@ -39,9 +39,11 @@ class ExtractSourceTests(unittest.TestCase):
             ("version path twice", BUILD_IN, VERSION_IN + VERSION_IN, None),
             ("build digest differs", BUILD_IN + b"\n", VERSION_IN, DIGESTS),
             ("version digest differs", BUILD_IN, VERSION_IN + b"\n", DIGESTS),
+            ("pinned version source absent", BUILD_IN, None, DIGESTS),
         ):
+            files = {BUILD: build} if version is None else {BUILD: build, VERSION: version}
             with self.subTest(case), self.assertRaises(ValueError):
-                module._relocate_sources({BUILD: build, VERSION: version}, BUILD, digests)
+                module._relocate_sources(files, BUILD, digests)
 
     def test_only_the_pinned_revision_has_locked_digests(self):
         pinned = module._pinned_digests("c2cbfc0faa52c90914293bc48dd5803fc3565b98")

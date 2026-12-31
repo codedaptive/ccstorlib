@@ -88,8 +88,8 @@ endef
 
 define prepare_packages
 archives=; \
-if [ -z "$${CCSTORLIB_UNPACKED_CRATE+x}$${CCSTORLIB_UNPACKED_SET+x}" ]; then \
-	root=$$(mktemp -d "$${CCSTORLIB_MAKE_ROOT%/*}/ccstorlib-packages.XXXXXXXX"); \
+if [ -z "$${CCSTORLIB_UNPACKED_CRATE}$${CCSTORLIB_UNPACKED_SET}" ]; then \
+	root=$$(mktemp -d "$${TMPDIR:-/tmp}/ccstorlib-packages.XXXXXXXX"); \
 	archives="$$root/target/package"; \
 	printf 'Cargo archives: %s\n' "$$archives"; \
 	$(CARGO) package --offline --workspace --no-verify --target-dir "$$root/target"; \
