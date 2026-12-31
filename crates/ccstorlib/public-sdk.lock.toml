@@ -1,0 +1,119 @@
+[moot-system]
+repository = "https://github.com/codedaptive/moot-system"
+tag = "v1.2.0"
+commit = "c2cbfc0faa52c90914293bc48dd5803fc3565b98"
+license = "LICENSE"
+notices = ["NOTICE", "docs/LICENSES_THIRD_PARTY.md"]
+
+[moot-system.sha256]
+LICENSE = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+NOTICE = "2a25dba7e74cf58366a7c87c4fe56ebe262004515a6ff615ec9b45d2d25e0179"
+"docs/LICENSES_THIRD_PARTY.md" = "f4e2e35ccaa54b641ae86c241b818039e5037ff52da7f368af646b810429f555"
+
+[moot-system.workspace]
+manifest = "Cargo.toml"
+
+[moot-system.workspace.dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["cache", "sqlcipher", "limits", "modern_sqlite"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[moot-system.persistence-kit]
+manifest = "packages/kits/PersistenceKit/rust/Cargo.toml"
+version = "0.1.0"
+manifest_license = "MIT OR Apache-2.0"
+
+[moot-system.persistence-kit.dependencies]
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.2.0" }
+intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.2.0" }
+sqlcipher = { path = "../../../libs/SQLCipher/rust" }
+estate-encryption = { path = "../../../libs/EstateEncryption/rust" }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
+uuid = { version = "1", features = ["v4"] }
+chrono = "0.4"
+postgres = { version = "0.19", features = ["with-uuid-1", "with-chrono-0_4"] }
+aes-gcm = { version = "=0.10.3", features = ["aes"] }
+postgres-native-tls = "0.5"
+native-tls = "0.2"
+
+[moot-system.persistence-kit.target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[moot-system.estate-encryption]
+manifest = "packages/libs/EstateEncryption/rust/Cargo.toml"
+version = "0.1.0"
+
+[moot-system.estate-encryption.dependencies]
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../SQLCipher/rust" }
+
+[moot-system.sqlcipher]
+manifest = "packages/libs/SQLCipher/rust/Cargo.toml"
+version = "0.1.0"
+native_source = "packages/libs/SQLCipher/Sources/SQLCipher"
+native_license = "packages/libs/SQLCipher/Sources/SQLCipher/LICENSE.md"
+amalgamation_bytes = 9830403
+build_script = "packages/libs/SQLCipher/rust/build.rs"
+original_build_sha256 = "5caa6e50617e8e9836ce5defe5cf9678ecc39399cdebf9dfe726d81818dd410e"
+engine_version_source = "packages/libs/SQLCipher/rust/src/vendored_engine_version.rs"
+original_engine_version_sha256 = "89ff55370d352624a740ce7d7234033b6e8f486c04417e9b05b977a654b4d417"
+
+[moot-system.sqlcipher.packaged_sha256]
+"build.rs" = "9bfca0c878ca6457eceae62da514a9dfe1003fa1c9a20481c76965a9f16692ad"
+"src/vendored_engine_version.rs" = "7e2b9ba688dc71549f43de2f3e19144e129d17c0e37428ab1fe4fb99aa170ff5"
+"Sources/SQLCipher/LICENSE.md" = "2a2826f6acf46fa650730cf42cbb22a642be33a7ef119c9c4f4bf6daf3bef48e"
+"Sources/SQLCipher/sqlite3.c" = "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b"
+"Sources/SQLCipher/include/module.modulemap" = "d954abf5e0b3888e87a6568fcf1d46935261875c5e7e5de3f6fca4f0e3005329"
+"Sources/SQLCipher/include/sqlite3.h" = "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec"
+
+[moot-core]
+repository = "https://github.com/codedaptive/moot-core"
+tag = "v1.2.0"
+commit = "89690f05dcc94f3fc5474786b8386011bdda3a92"
+license = "LICENSE"
+notices = ["NOTICE", "docs/LICENSES_THIRD_PARTY.md"]
+
+[moot-core.sha256]
+LICENSE = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+NOTICE = "2a8df2fadef2f9ef6bff066e553b736e03097fde3229d0ef40368a25e2e240f4"
+"docs/LICENSES_THIRD_PARTY.md" = "f4e2e35ccaa54b641ae86c241b818039e5037ff52da7f368af646b810429f555"
+
+[moot-core.substrate-types]
+manifest = "packages/libs/SubstrateTypes/rust/Cargo.toml"
+version = "1.0.0-skeleton"
+manifest_license = "MIT OR Apache-2.0"
+
+[moot-core.intellectus-lib]
+manifest = "packages/libs/IntellectusLib/rust/Cargo.toml"
+version = "0.1.0"
+manifest_license = "MIT OR Apache-2.0"
+
+[packaged_notice_sha256.ccstorlib]
+"LICENSE" = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+"NOTICE" = "3807700329c4f17feeeda64c13295fba12479dd15b5e8d0a33cdf0d2690a5430"
+"LICENSES_THIRD_PARTY.md" = "30e1ed331e8318a5d1063b86fc33d5cd1d28869f70e36278ef81dc71782df90d"
+
+[packaged_notice_sha256.ccstorlib-estate-encryption]
+"LICENSE" = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+"NOTICE" = "daa8ef8b805c4a7c77f693e874e3f9bdab3ef2e8b0f79292f2053a9783d39787"
+"LICENSES_THIRD_PARTY.md" = "3a4bacc8485b62f879bd2ef8f675380d3a5cab36449f22d3efb88a73729da0f5"
+
+[packaged_notice_sha256.ccstorlib-intellectus-lib]
+"LICENSE" = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+"NOTICE" = "e0c483ac0a4a25feb99fdad0c9e66d9854df86a2862895fa68ce0a98b146df8c"
+"LICENSES_THIRD_PARTY.md" = "7bc1032a1ac653ab5cd9bc470a89c3c18129816e1543b250fc6e54b07e62c274"
+
+[packaged_notice_sha256.ccstorlib-persistence-kit]
+"LICENSE" = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+"NOTICE" = "568535506d6c1a346729027d699b498cb1282b4324743618027104a7934cb6b4"
+"LICENSES_THIRD_PARTY.md" = "145466430d71f553350de28940b478bd43ec8f9537b69ad9026c374d344ce453"
+
+[packaged_notice_sha256.ccstorlib-sqlcipher]
+"LICENSE" = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+"NOTICE" = "1ef0176f80a7efd73c5c704014359515e3f62c0f4889df4a1b67cdcfe15f33fc"
+"LICENSES_THIRD_PARTY.md" = "a2f965099e426fa81b1c97cddb385514186e92f1f95a8727116f68b653fdc80a"
+
+[packaged_notice_sha256.ccstorlib-substrate-types]
+"LICENSE" = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+"NOTICE" = "d46691dc4bbba7238646074a92dcbf0f90e953bedec11b046bc9370a9d0d46e4"
+"LICENSES_THIRD_PARTY.md" = "60546c0908c4ac5ca863ac61f3bb45e097fbb214322cd618fe3bc85920094206"

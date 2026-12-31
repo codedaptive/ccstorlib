@@ -1,0 +1,14 @@
+[package]
+name = "ccstorlib"
+version = "1.0.0"
+edition = "2021"
+description = "Rust storage and estate encryption from the public Moot SDK"
+license = "Apache-2.0"
+include = ["src/lib.rs", "public-sdk.lock.toml", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md"]
+
+[features]
+default = []
+
+[dependencies]
+persistence_kit = { package = "ccstorlib-persistence-kit", version = "=0.1.0", path = "../ccstorlib-persistence-kit", default-features = false }
+estate_encryption = { package = "ccstorlib-estate-encryption", version = "=0.1.0", path = "../ccstorlib-estate-encryption", default-features = false }

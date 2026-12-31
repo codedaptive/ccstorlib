@@ -1,0 +1,15 @@
+[package]
+name = "ccstorlib-packaged-consumer"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+
+
+
+[dependencies]
+ccstorlib = { path = "../package", version = "=1.0.0" }
+
+[[test]]
+name = "runtime"
+path = "runtime.rs"

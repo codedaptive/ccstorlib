@@ -1,0 +1,29 @@
+[package]
+name = "ccstorlib-estate-encryption"
+version = "0.1.0"
+edition = "2021"
+description = "Storage support library for ccstorlib"
+autotests = false
+license = "Apache-2.0"
+include = ["src/**", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md", "build.rs", "examples/**"]
+
+[package.metadata.ccstorlib]
+modification = "Modified by ccstorlib from MOOT System v1.2.0 for namespaced packaging and dependency resolution."
+
+[features]
+harness-keyfile = []
+test-init-seam = []
+test-seams = []
+
+[dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["cache", "sqlcipher", "limits", "modern_sqlite"] }
+sqlcipher = { path = "../ccstorlib-sqlcipher", package = "ccstorlib-sqlcipher", version = "=0.1.0" }
+
+[[example]]
+name = "digest"
+test = true
+
+[lib]
+name = "estate_encryption"
+test = false
+doctest = false

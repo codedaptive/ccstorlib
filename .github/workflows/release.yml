@@ -1,0 +1,70 @@
+name: Publish ccstorlib 1.0.0
+
+'on':
+  push:
+    tags: ['v1.0.0']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'codedaptive/ccstorlib' && github.event_name == 'push' && github.ref == 'refs/tags/v1.0.0' && github.event.created && !github.event.deleted
+    environment: release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify stable source
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse refs/remotes/origin/main)" = "$GITHUB_SHA"
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: stable
+      - name: Verify exact release set and package without credentials
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/order" <<'ORDER'
+          ccstorlib-sqlcipher 0.1.0
+          ccstorlib-intellectus-lib 0.1.0
+          ccstorlib-substrate-types 1.0.0-skeleton
+          ccstorlib-estate-encryption 0.1.0
+          ccstorlib-persistence-kit 0.1.0
+          ccstorlib 1.0.0
+          ORDER
+          cargo metadata --locked --format-version 1 --no-deps |
+            jq -r '.packages[] | [.name,.version] | join(" ")' | sort > "$RUNNER_TEMP/actual"
+          sort "$RUNNER_TEMP/order" | diff -u - "$RUNNER_TEMP/actual"
+          cargo package --locked --workspace
+      - name: Publish dependencies before consumers and verify registry checksums
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_MASTER_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CARGO_REGISTRY_TOKEN"
+          while read -r name version; do
+            archive="target/package/$name-$version.crate"
+            digest=$(sha256sum "$archive" | cut -d' ' -f1)
+            url="https://index.crates.io/cc/st/$name"
+            lookup() {
+              status=$(curl -sS --retry 3 -o "$RUNNER_TEMP/index" -w '%{http_code}' "$url")
+              case "$status" in
+                200) jq -rs --arg v "$version" '.[] | select(.vers==$v) | if .yanked then "yanked" else .cksum end' "$RUNNER_TEMP/index" ;;
+                404) ;;
+                *) echo "Index unavailable for $name ($status)" >&2; return 1 ;;
+              esac
+            }
+            found=$(lookup)
+            if [[ -z "$found" ]]; then
+              cargo publish --locked --no-verify --registry crates-io -p "$name"
+              for _ in {1..36}; do
+                found=$(lookup)
+                [[ -z "$found" ]] || break
+                sleep 5
+              done
+            fi
+            [[ "$found" == "$digest" ]] || { echo "Missing or different registry package: $name $version"; exit 1; }
+          done < "$RUNNER_TEMP/order"

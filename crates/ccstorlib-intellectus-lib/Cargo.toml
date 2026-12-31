@@ -1,0 +1,19 @@
+[package]
+name = "ccstorlib-intellectus-lib"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Storage support library for ccstorlib"
+license = "Apache-2.0"
+include = ["src/**", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md", "build.rs"]
+
+[package.metadata.ccstorlib]
+modification = "Modified by ccstorlib from MOOT Core v1.2.0 for namespaced packaging."
+
+[lib]
+name = "intellectus_lib"
+path = "src/lib.rs"
+test = false
+doctest = false
+
+[dependencies]
