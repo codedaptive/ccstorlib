@@ -8,46 +8,33 @@ SPEC.loader.exec_module(module)
 
 
 class InspectSdkTests(unittest.TestCase):
-    def test_layout_and_pack_gaps_are_reported_apart(self):
+    def test_pack_gaps_include_inherited_git_dependencies(self):
         manifests = {"kit": {"package": {"name": "kit", "publish": False},
-                             "dependencies": {"types": {"git": "u"}, "serde": "1"}}}
-        self.assertEqual(module._gaps(manifests), (
-            ["no persistence_kit_schema_migrations package"],
-            ["kit: publish = false", "kit: git dependency types"],
-        ))
+                             "dependencies": {"types": {"git": "u"}, "core": {"workspace": True}, "serde": "1"}}}
+        self.assertEqual(module._pack_gaps(manifests, {"core": {"git": "u"}}), [
+            "kit: publish = false", "kit: git dependency types", "kit: git dependency core",
+        ])
 
-    def test_missing_exports_are_claimed_for_the_pinned_revision_only(self):
-        pinned = module._missing_exports("b130a2b44d4d492eeb189b7f1415c9bedfbeba55")
-        self.assertIn("mint_schema_upgrade_admission", pinned["names"])
-        self.assertIsNone(module._missing_exports("a" * 40)["names"])
-
-    def test_facade_migrations_feature_gap_is_its_own_entry(self):
-        for facade, gaps in (({"features": {"default": []}}, ["ccstorlib has no migrations feature"]),
-                             ({"features": {"migrations": []}}, [])):
-            with self.subTest(facade=facade):
-                self.assertEqual(module._facade_gaps(facade), gaps)
-
-    def test_storage_migrate_is_located_for_the_pinned_revision_only(self):
-        pinned = module._storage_migrate("b130a2b44d4d492eeb189b7f1415c9bedfbeba55")
-        self.assertEqual(pinned["location"], "packages/kits/PersistenceKit/rust/src/storage.rs:386")
-        self.assertIn("not proof", pinned["evidence"])
-        self.assertIsNone(module._storage_migrate("a" * 40)["location"])
-
-    def test_rusqlite_gap_cites_lines_for_the_pinned_revision_only(self):
-        manifests = {root: {"dependencies": {"rusqlite": {"version": "0.31"}}} for root in
-                     ("packages/kits/PersistenceKit/rust", "packages/libs/EstateEncryption/rust")}
-        for revision, persistence, encryption in (
-                ("b130a2b44d4d492eeb189b7f1415c9bedfbeba55", ":68", ":45"),
-                ("a" * 40, "", "")):
-            with self.subTest(revision=revision):
-                self.assertEqual(module._rusqlite_gap(manifests, revision), {
-                    "required": "0.44",
-                    "manifests": [
-                        {"location": f"packages/kits/PersistenceKit/rust/Cargo.toml{persistence}", "version": "0.31"},
-                        {"location": f"packages/libs/EstateEncryption/rust/Cargo.toml{encryption}", "version": "0.31"},
-                    ],
-                    "behavioral_proof": "not run",
+    def test_migrations_package_feature_and_behaviour_are_reported_apart(self):
+        package = {"upgrade": {"package": {"name": "persistence-kit-schema-migrations"}}}
+        for manifests, facade, root, feature in (
+                (package, {"features": {"default": []}}, "upgrade", False),
+                ({}, {"features": {"migrations": []}}, None, True)):
+            with self.subTest(root=root):
+                self.assertEqual(module._migrations(manifests, facade), {
+                    "source_package": root, "facade_feature": feature, "installed_behaviour": "not tested",
                 })
+
+    def test_rusqlite_version_is_read_from_the_member_or_the_workspace(self):
+        kit, encryption = "packages/kits/PersistenceKit/rust", "packages/libs/EstateEncryption/rust"
+        manifests = {kit: {"dependencies": {"rusqlite": {"workspace": True}}},
+                     encryption: {"dependencies": {"rusqlite": "0.31"}}}
+        self.assertEqual(module._rusqlite_gap(manifests, {"rusqlite": {"version": "0.44"}}), {
+            "required": "0.44",
+            "manifests": [{"location": f"{kit}/Cargo.toml", "version": "0.44"},
+                          {"location": f"{encryption}/Cargo.toml", "version": "0.31"}],
+            "behavioral_proof": "not run",
+        })
 
 
 if __name__ == "__main__":

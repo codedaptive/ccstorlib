@@ -1,9 +1,21 @@
 [moot-system]
 repository = "https://github.com/codedaptive/moot-system"
-tag = "v1.1.9"
-commit = "b130a2b44d4d492eeb189b7f1415c9bedfbeba55"
+tag = "v1.2.0"
+commit = "c2cbfc0faa52c90914293bc48dd5803fc3565b98"
 license = "LICENSE"
 notices = ["NOTICE", "docs/LICENSES_THIRD_PARTY.md"]
+
+[moot-system.sha256]
+LICENSE = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+NOTICE = "2a25dba7e74cf58366a7c87c4fe56ebe262004515a6ff615ec9b45d2d25e0179"
+"docs/LICENSES_THIRD_PARTY.md" = "f4e2e35ccaa54b641ae86c241b818039e5037ff52da7f368af646b810429f555"
+
+[moot-system.workspace]
+manifest = "Cargo.toml"
+
+[moot-system.workspace.dependencies]
+rusqlite = { version = "0.44", default-features = false, features = ["cache", "sqlcipher", "limits", "modern_sqlite"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [moot-system.persistence-kit]
 manifest = "packages/kits/PersistenceKit/rust/Cargo.toml"
@@ -11,11 +23,12 @@ version = "0.1.0"
 manifest_license = "MIT OR Apache-2.0"
 
 [moot-system.persistence-kit.dependencies]
-substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
-intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.1.9" }
+substrate-types = { package = "substrate-types", git = "https://github.com/codedaptive/moot-core", tag = "v1.2.0" }
+intellectus-lib = { package = "intellectus-lib", git = "https://github.com/codedaptive/moot-core", tag = "v1.2.0" }
 sqlcipher = { path = "../../../libs/SQLCipher/rust" }
 estate-encryption = { path = "../../../libs/EstateEncryption/rust" }
-rusqlite = { version = "0.31", features = ["sqlcipher", "limits", "modern_sqlite"] }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
 chrono = "0.4"
 postgres = { version = "0.19", features = ["with-uuid-1", "with-chrono-0_4"] }
@@ -26,25 +39,57 @@ native-tls = "0.2"
 [moot-system.persistence-kit.target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[moot-system.persistence-kit-schema-migrations]
+manifest = "packages/kits/PersistenceKit/rust/schema-migrations/Cargo.toml"
+version = "0.1.0"
+manifest_license = "MIT OR Apache-2.0"
+
+[moot-system.persistence-kit-schema-migrations.dependencies]
+rusqlite = { workspace = true }
+persistence-kit = { path = ".." }
+postgres = "0.19"
+
 [moot-system.estate-encryption]
 manifest = "packages/libs/EstateEncryption/rust/Cargo.toml"
 version = "0.1.0"
+
+[moot-system.estate-encryption.dependencies]
+rusqlite = { workspace = true }
+sqlcipher = { path = "../../SQLCipher/rust" }
 
 [moot-system.sqlcipher]
 manifest = "packages/libs/SQLCipher/rust/Cargo.toml"
 version = "0.1.0"
 native_source = "packages/libs/SQLCipher/Sources/SQLCipher"
 native_license = "packages/libs/SQLCipher/Sources/SQLCipher/LICENSE.md"
+build_script = "packages/libs/SQLCipher/rust/build.rs"
+original_build_sha256 = "5caa6e50617e8e9836ce5defe5cf9678ecc39399cdebf9dfe726d81818dd410e"
+
+[moot-system.sqlcipher.packaged_sha256]
+"build.rs" = "5bf6e4b5a192c185c52dc293c8a3ac4cf4668b4a6c031664da11d63987f2dd77"
+"Sources/SQLCipher/LICENSE.md" = "2a2826f6acf46fa650730cf42cbb22a642be33a7ef119c9c4f4bf6daf3bef48e"
+"Sources/SQLCipher/sqlite3.c" = "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b"
+"Sources/SQLCipher/include/module.modulemap" = "d954abf5e0b3888e87a6568fcf1d46935261875c5e7e5de3f6fca4f0e3005329"
+"Sources/SQLCipher/include/sqlite3.h" = "e36eb6ed4de77e56a633866a8f84ed339785662d0cf79cf099f420b638bf28ec"
 
 [moot-core]
 repository = "https://github.com/codedaptive/moot-core"
-tag = "v1.1.9"
-commit = "2fbefc04fe270c41b33640dea40355afe4a20ed1"
+tag = "v1.2.0"
+commit = "89690f05dcc94f3fc5474786b8386011bdda3a92"
 license = "LICENSE"
 notices = ["NOTICE", "docs/LICENSES_THIRD_PARTY.md"]
 
+[moot-core.sha256]
+LICENSE = "42fc26f13beb1468613b7a4922fa91329bc2b8c020a4306356c40229de456429"
+NOTICE = "2a8df2fadef2f9ef6bff066e553b736e03097fde3229d0ef40368a25e2e240f4"
+"docs/LICENSES_THIRD_PARTY.md" = "f4e2e35ccaa54b641ae86c241b818039e5037ff52da7f368af646b810429f555"
+
 [moot-core.substrate-types]
 manifest = "packages/libs/SubstrateTypes/rust/Cargo.toml"
+version = "1.0.0-skeleton"
+manifest_license = "MIT OR Apache-2.0"
 
 [moot-core.intellectus-lib]
 manifest = "packages/libs/IntellectusLib/rust/Cargo.toml"
+version = "0.1.0"
+manifest_license = "MIT OR Apache-2.0"

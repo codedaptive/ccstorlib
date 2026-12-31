@@ -17,3 +17,24 @@ fn runtime_exports_share_the_sdk_install_key_backup_type() {
         Some(estate_encryption::InstallKeyBackup::Directory("backup".into()))
     );
 }
+
+#[cfg(feature = "migrations")]
+#[test]
+fn installer_preserves_the_runtime_storage_error() {
+    use ccstorlib::persistence_kit::StorageError;
+    use ccstorlib::persistence_kit_schema_migrations::SchemaMigrationError;
+
+    let error: persistence_kit_schema_migrations::SchemaMigrationError =
+        StorageError::StorageLayoutRequiresMigration {
+            stored_version: 0,
+            current_version: 1,
+        }
+        .into();
+    assert_eq!(
+        error,
+        SchemaMigrationError::Storage(persistence_kit::StorageError::StorageLayoutRequiresMigration {
+            stored_version: 0,
+            current_version: 1,
+        })
+    );
+}

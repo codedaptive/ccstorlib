@@ -56,29 +56,18 @@ fn packaged_consumer(target: &str) {
     let scratch = Scratch::new();
     let package = root.join(std::env::var_os("CCSTORLIB_UNPACKED_CRATE").unwrap());
     stage_package(&root, &package, &scratch.0.join("package"));
-    let mut patches = String::new();
-    if let Some(set) = std::env::var_os("CCSTORLIB_UNPACKED_SET") {
-        assert!(!set.is_empty(), "CCSTORLIB_UNPACKED_SET requires a directory");
-        let set = root.join(set);
-        let support = scratch.0.join("support");
-        fs::create_dir(&support).unwrap();
-        patches.push_str("\n[patch.crates-io]\n");
-        let migrations = "ccstorlib-persistence-kit-schema-migrations";
-        for name in [
-            "ccstorlib-estate-encryption",
-            "ccstorlib-intellectus-lib",
-            "ccstorlib-persistence-kit",
-            "ccstorlib-sqlcipher",
-            "ccstorlib-substrate-types",
-            migrations,
-        ] {
-            let source = set.join(name);
-            if name == migrations && !source.try_exists().unwrap() {
-                continue;
-            }
-            stage_package(&root, &source, &support.join(name));
-            patches.push_str(&format!("{name} = {{ path = \"../support/{name}\" }}\n"));
-        }
+    let set = root.join(std::env::var_os("CCSTORLIB_UNPACKED_SET").unwrap());
+    let support = scratch.0.join("support");
+    fs::create_dir(&support).unwrap();
+    for name in [
+        "ccstorlib-estate-encryption",
+        "ccstorlib-intellectus-lib",
+        "ccstorlib-persistence-kit",
+        "ccstorlib-persistence-kit-schema-migrations",
+        "ccstorlib-sqlcipher",
+        "ccstorlib-substrate-types",
+    ] {
+        stage_package(&root, &set.join(name), &support.join(name));
     }
     let fixture = scratch.0.join(target);
     fs::create_dir(&fixture).unwrap();
@@ -89,9 +78,9 @@ fn packaged_consumer(target: &str) {
     };
     fs::write(fixture.join(name), contents).unwrap();
     let status = Command::new("make")
-        .arg("-C").arg(root)
+        .arg("-C")
+        .arg(root)
         .arg(target)
-        .env("CONSUMER_PATCH", patches)
         .env("CONSUMER_MANIFEST", fixture.join("Cargo.toml"))
         .env("CONSUMER_TARGET", fixture.join("target"))
         .env("CONSUMER_DATA", scratch.0.join("estate.sqlite"))
@@ -105,6 +94,6 @@ fn packaged_runtime() {
 }
 
 #[test]
-fn packaged_installer_export() {
+fn packaged_installer_upgrades_and_preserves_rows() {
     packaged_consumer("packaged-installer");
 }

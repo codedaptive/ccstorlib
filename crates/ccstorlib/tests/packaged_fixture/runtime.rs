@@ -1,23 +1,28 @@
 use ccstorlib::estate_encryption::{detect_estate_file_state, EstateFileState};
 use ccstorlib::persistence_kit::{
-    BackendConfiguration, ColumnDeclaration, EstateConfiguration, EstateEncryptionConfig,
-    SchemaDeclaration, SchemaLedgerVersion, SqliteStorage, Storage, StorageResult, TableDeclaration,
-    TypedValue,
+    sqlite_open_v2, BackendConfiguration, ColumnDeclaration, EstateConfiguration,
+    EstateEncryptionConfig, RowKey, SchemaDeclaration, SchemaLedgerVersion, SqliteStorage, Storage,
+    StorageError, StorageResult, TableDeclaration, TypedValue,
 };
 use std::collections::BTreeMap;
 use std::path::Path;
 
-#[test]
-fn admitted_storage_activates_writes_and_reopens() -> StorageResult<()> {
-    let path = std::env::var("CONSUMER_DATA").unwrap();
+fn configuration(path: &str, encryption: EstateEncryptionConfig) -> EstateConfiguration {
     let mut config = EstateConfiguration::new(
-        Default::default(),
+        RowKey::nil(),
         BackendConfiguration::Sqlite {
-            path: path.clone(),
+            path: path.into(),
             busy_timeout_secs: 5.0,
         },
     );
-    config.encryption_config = EstateEncryptionConfig::full_database();
+    config.encryption_config = encryption;
+    config
+}
+
+#[test]
+fn admitted_storage_activates_writes_and_reopens() -> StorageResult<()> {
+    let path = std::env::var("CONSUMER_DATA").unwrap();
+    let config = configuration(&path, EstateEncryptionConfig::full_database());
     let schema = SchemaDeclaration::new(
         "consumer",
         1,
@@ -37,6 +42,7 @@ fn admitted_storage_activates_writes_and_reopens() -> StorageResult<()> {
 
     let admitted = SqliteStorage::admit(config.clone())?.expect("fresh database must exist");
     assert_eq!(admitted.schema_ledger_version_for("consumer")?, SchemaLedgerVersion::Absent);
+    assert!(matches!(admitted.open(&schema), Err(StorageError::BackendError { .. })));
     admitted.activate()?;
     admitted.open(&schema)?;
     assert!(!admitted.has_no_tables()?);
@@ -59,4 +65,31 @@ fn admitted_storage_activates_writes_and_reopens() -> StorageResult<()> {
     assert_eq!(rows[0].values, row);
     reopened.activate()?;
     reopened.close()
+}
+
+#[test]
+fn foreign_database_is_refused_by_the_packaged_engine() -> StorageResult<()> {
+    let path = format!("{}.foreign", std::env::var("CONSUMER_DATA").unwrap());
+    let raw = sqlite_open_v2(&path, Default::default())?.unwrap();
+    for (query, expected) in [
+        ("SELECT sqlite_version()", "3.54.1"),
+        ("PRAGMA cipher_version", "4.21.0 community"),
+    ] {
+        assert_eq!(raw.query_row(query, [], |row| row.get::<_, String>(0)).unwrap(), expected);
+    }
+    raw.execute_batch("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)").unwrap();
+    drop(raw);
+
+    let config = configuration(&path, EstateEncryptionConfig::off());
+    let admitted = SqliteStorage::admit(config)?.expect("foreign database must exist");
+    assert!(!admitted.has_no_tables()?);
+    assert!(!admitted.audit_table_exists()?);
+    assert_eq!(admitted.schema_ledger_version_for("consumer")?, SchemaLedgerVersion::Absent);
+    admitted.activate()?;
+    assert_eq!(
+        admitted.open(&SchemaDeclaration::new("consumer", 1, vec![])),
+        Err(StorageError::NotAPersistenceKitStore { location: path })
+    );
+    assert!(admitted.table_exists("unrelated")?);
+    admitted.close()
 }

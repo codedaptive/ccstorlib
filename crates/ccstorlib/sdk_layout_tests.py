@@ -11,7 +11,7 @@ ENCRYPTION = "packages/libs/EstateEncryption/rust"
 CIPHER = "packages/libs/SQLCipher/rust"
 NATIVE = "packages/libs/SQLCipher/Sources/SQLCipher"
 TREE = [
-    "LICENSE", "NOTICE", "docs/LICENSES_THIRD_PARTY.md", "README.md",
+    "LICENSE", "NOTICE", "docs/LICENSES_THIRD_PARTY.md", "README.md", "Cargo.toml",
     f"{KIT}/Cargo.toml", f"{KIT}/src/lib.rs", f"{KIT}/tests/a.rs",
     f"{ENCRYPTION}/Cargo.toml", f"{ENCRYPTION}/src/lib.rs", f"{ENCRYPTION}/examples/digest.rs",
     f"{CIPHER}/Cargo.toml", f"{CIPHER}/build.rs", f"{CIPHER}/src/lib.rs",
@@ -40,12 +40,14 @@ class SdkLayoutTests(unittest.TestCase):
         staged = module._select_files(TREE, MANIFESTS)
         self.assertEqual(staged[f"{CIPHER}/Sources/SQLCipher/sqlite3.c"], f"{NATIVE}/sqlite3.c")
         self.assertEqual(staged[f"{KIT}/NOTICE"], "NOTICE")
+        self.assertEqual(staged["Cargo.toml"], "Cargo.toml")
+        self.assertEqual(staged[f"{KIT}/Cargo.toml"], f"{KIT}/Cargo.toml")
         self.assertIn(f"{ENCRYPTION}/examples/digest.rs", staged)
         for left_out in ("README.md", f"{KIT}/tests/a.rs", f"{CIPHER}/Sources/SQLCipher/PrivacyInfo.xcprivacy"):
             self.assertNotIn(left_out, staged)
 
     def test_selection_fails_without_a_required_file(self):
-        for absent in ("NOTICE", f"{KIT}/src/lib.rs", f"{NATIVE}/sqlite3.c", f"{ENCRYPTION}/examples/digest.rs"):
+        for absent in ("NOTICE", "Cargo.toml", f"{KIT}/src/lib.rs", f"{NATIVE}/sqlite3.c", f"{ENCRYPTION}/examples/digest.rs"):
             with self.subTest(absent=absent), self.assertRaises(ValueError):
                 module._select_files([path for path in TREE if path != absent], MANIFESTS)
 

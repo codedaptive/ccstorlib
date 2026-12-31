@@ -3,21 +3,18 @@ MANIFEST ?= Cargo.toml
 PACKAGE ?= ccstorlib
 TING_DIR = $(CURDIR)/.ccting
 LIB := crates/ccstorlib
-PYTHON_TESTS := $(addprefix $(LIB)/,$(addsuffix _tests.py,extract inspect_sdk extract_source sdk_layout git_blobs prepare_workspace package_manifest toml_output))
+PYTHON_TESTS := $(addprefix $(LIB)/,$(addsuffix _tests.py,extract inspect_sdk sdk_exports extract_source sdk_layout git_blobs prepare_workspace package_manifest toml_output))
 UNIT := $(PYTHON_TESTS) $(LIB)/tests/unit.rs
 INTEGRATION := $(LIB)/tests/packaged_consumer.rs
 export CCSTORLIB_MAKE_ROOT := $(CURDIR)
-export CCSTORLIB_UNPACKED_CRATE DIR CLASS GROUP TEST_FILE
-ifneq ($(origin CCSTORLIB_UNPACKED_SET),undefined)
-export CCSTORLIB_UNPACKED_SET
-endif
+export CCSTORLIB_UNPACKED_CRATE CCSTORLIB_UNPACKED_SET DIR CLASS GROUP TEST_FILE
 export CONSUMER_MANIFEST CONSUMER_TARGET CONSUMER_DATA NATIVE_TARGET
 
 .PHONY: check clippy check-dir zone-check test-one zone-test-one test test-list clean tingclean
 .PHONY: package package-list native-package consumer-inputs packaged-runtime packaged-installer
 
 check:
-	$(CARGO) clippy --offline --workspace --all-targets -- -D warnings
+	$(CARGO) clippy --offline --workspace --all-targets --features ccstorlib/migrations -- -D warnings
 
 clippy: check
 
@@ -25,7 +22,7 @@ check-dir:
 	@case "$$DIR" in .|crates|crates/|$(LIB)) ;; *) printf '%s\n' 'set DIR to ., crates or $(LIB)' >&2; exit 2 ;; esac
 
 zone-check: check-dir
-	$(CARGO) check --offline --all-targets $(if $(filter $(LIB),$(DIR)),-p ccstorlib,--workspace)
+	$(CARGO) check --offline --all-targets --features ccstorlib/migrations $(if $(filter $(LIB),$(DIR)),-p ccstorlib,--workspace)
 
 define counted
 run_counted() { \
@@ -58,64 +55,77 @@ test test-one zone-test-one:
 		case "$$file" in \
 			*.py) run_counted python3 -I -B "$$file" ;; \
 			*.rs) \
+				features=; \
 				if [ "$$file" = '$(INTEGRATION)' ]; then \
 					test -f "$${CCSTORLIB_UNPACKED_CRATE:?supply unpacked ccstorlib outside the checkout}/Cargo.toml"; \
+					test -d "$${CCSTORLIB_UNPACKED_SET:?supply unpacked support crates outside the checkout}"; \
+				else \
+					features=--features=migrations; \
 				fi; \
 				name=$${file##*/}; \
-				run_counted $(CARGO) test --offline -p ccstorlib --test "$${name%.rs}" $(CARGO_TEST_ARGS) ;; \
+				run_counted $(CARGO) test --offline -p ccstorlib $$features --test "$${name%.rs}" $(CARGO_TEST_ARGS) ;; \
 		esac; \
 	done
 
 test-list:
 	@printf '%s\n' $(UNIT) $(INTEGRATION)
-	$(CARGO) test --offline -p ccstorlib --test unit --test packaged_consumer -- --list
+	$(CARGO) test --offline -p ccstorlib --features migrations --test unit --test packaged_consumer -- --list
 
 define render_consumer
-import os, sys, tomllib
+import hashlib, os, sys, tomllib
 from pathlib import Path
 lib = Path("$(LIB)").resolve()
 sys.path.insert(0, str(lib))
 from toml_output import toml_output
+
+def verify_digest(path, expected):
+    if path.resolve() != path or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        sys.exit(f"missing, non-local or modified packaged input: {path}")
+
+manifest = Path(os.environ["CONSUMER_MANIFEST"]).resolve()
+scratch = manifest.parents[1]
+lock = (lib / "public-sdk.lock.toml").read_bytes()
+if (scratch / "package/public-sdk.lock.toml").read_bytes() != lock:
+    sys.exit("packaged SDK lock differs from the pinned public lock")
+pins = tomllib.loads(lock.decode())
+system, core = pins["moot-system"], pins["moot-core"]
+support = {path.name: path for path in (scratch / "support").iterdir()}
+for name, directory in {"ccstorlib": scratch / "package", **support}.items():
+    sdk = core if name.removeprefix("ccstorlib-") in core else system
+    for original in [sdk["license"], *sdk["notices"]]:
+        verify_digest(directory / Path(original).name, sdk["sha256"][original])
+for relative, digest in system["sqlcipher"]["packaged_sha256"].items():
+    verify_digest(support["ccstorlib-sqlcipher"] / relative, digest)
+
 spec = tomllib.loads((lib / "tests/packaged_fixture/Cargo.toml").read_text())
-manifest = Path(os.environ["CONSUMER_MANIFEST"])
+spec["test"] = [test for test in spec["test"] if test["name"] == sys.argv[1]]
 if sys.argv[1] == "runtime":
-    del spec["features"], spec["bin"]
-else:
-    del spec["test"]
-    facade = tomllib.loads((manifest.parents[1] / "package/Cargo.toml").read_text())
-    if "migrations" not in facade.get("features", {}):
-        sys.exit("packaged installer NOT RUN: unpacked ccstorlib lacks the migrations feature")
+    del spec["features"]
+spec["patch"] = {"crates-io": {name: {"path": f"../support/{name}"} for name in support}}
 with manifest.open("x") as output:
-    output.write(toml_output(spec) + os.environ["CONSUMER_PATCH"])
+    output.write(toml_output(spec))
 endef
 
 define verify_consumer
-import json, os, sys
+import json, os, sys, tomllib
 from collections import Counter
 from pathlib import Path
 
-def verify_sqlcipher(package, directory):
-    if package["links"] is not None:
-        sys.exit("ccstorlib-sqlcipher must not declare a second native link")
-    scripts = [Path(t["src_path"]).resolve() for t in package["targets"] if "custom-build" in t["kind"]]
-    if scripts != [directory / "build.rs"]:
-        sys.exit(f"expected package-local SQLCipher build script, found {scripts}")
-    for relative in ("build.rs", "LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md",
-                     "Sources/SQLCipher/LICENSE.md", "Sources/SQLCipher/sqlite3.c",
-                     "Sources/SQLCipher/include/sqlite3.h"):
-        path = directory / relative
-        if path.resolve() != path or not path.is_file() or not path.stat().st_size:
-            sys.exit(f"missing, empty or non-local SQLCipher package file: {path}")
-
 runtime = sys.argv[1] == "runtime"
-scratch = Path(os.environ["CONSUMER_MANIFEST"]).resolve().parents[1]
-expected = {"ccstorlib": scratch / "package"}
-if "CCSTORLIB_UNPACKED_SET" in os.environ:
-    expected.update((path.name, path) for path in (scratch / "support").iterdir())
+fixture = Path(os.environ["CONSUMER_MANIFEST"]).resolve().parent
+scratch = fixture.parent
+pins = tomllib.loads(Path("$(LIB)/public-sdk.lock.toml").read_text())
+workspace = pins["moot-system"]["workspace"]["dependencies"]
+versions = {"ccstorlib-" + name: spec["version"] for sdk in pins.values()
+            for name, spec in sdk.items() if isinstance(spec, dict) and "version" in spec}
+expected = {name: scratch / "support" / name for name in versions}
+expected["ccstorlib"] = scratch / "package"
 missing = set(expected)
 if runtime:
-    missing.discard("ccstorlib-persistence-kit-schema-migrations")
+    missing.remove("ccstorlib-persistence-kit-schema-migrations")
 graph = json.load(sys.stdin)
+if Path(graph["workspace_root"]).resolve() != fixture or Path(graph["target_directory"]).resolve() != fixture / "target":
+    sys.exit("consumer did not resolve in its independent workspace and build directory")
 resolved = {node["id"]: node["features"] for node in graph["resolve"]["nodes"]}
 engines = Counter()
 for package in graph["packages"]:
@@ -126,31 +136,49 @@ for package in graph["packages"]:
     directory = Path(package["manifest_path"]).resolve().parent
     if name in expected and (package["source"] or directory != expected[name]):
         sys.exit(f"did not resolve unpacked {name}: {directory}")
+    if name in versions and (package["version"] != versions[name] or features):
+        sys.exit(f"unexpected SDK version or enabled features: {name} {package['version']} {features}")
     missing.discard(name)
     if not package["source"] and not directory.is_relative_to(scratch):
         sys.exit(f"package outside consumer scratch: {directory}")
     for edge in [package, *package["dependencies"]]:
         if (edge["source"] or "").startswith("git+"):
             sys.exit(f"Git dependency: {edge['name']}")
-        if edge.get("path") and not Path(edge["path"]).resolve().is_relative_to(scratch):
-            sys.exit(f"dependency outside consumer scratch: {edge['path']}")
+        if edge.get("path") and (name in expected or not Path(edge["path"]).resolve().is_relative_to(scratch)):
+            sys.exit(f"unexpected path dependency in {name}: {edge['path']}")
     if runtime and name.replace("-", "_").endswith("persistence_kit_schema_migrations"):
         sys.exit("runtime includes installer migrations")
-    if name == "ccstorlib" and ("migrations" in features) == runtime:
-        sys.exit(f"unexpected migrations feature selection for {sys.argv[1]}: {features}")
-    if name in ("libsqlite3-sys", "ccstorlib-sqlcipher"):
+    if name == "ccstorlib":
+        if package["features"] != {"default": [], "migrations": ["dep:persistence_kit_schema_migrations"]}:
+            sys.exit(f"unexpected facade features: {package['features']}")
+        if ("migrations" in features) == runtime:
+            sys.exit(f"unexpected migrations feature selection for {sys.argv[1]}: {features}")
+    if name in ("rusqlite", "libsqlite3-sys", "ccstorlib-sqlcipher"):
         engines[name] += 1
+    if name in versions:
+        for dep in package["dependencies"]:
+            sdk = workspace.get(dep["name"])
+            if sdk and (dep["uses_default_features"] != sdk.get("default-features", True)
+                        or set(dep["features"]) != set(sdk["features"])):
+                sys.exit(f"{name} diverges from the SDK workspace dependency: {dep['name']}")
+    if name == "rusqlite":
+        sdk = workspace[name]
+        if (not package["version"].startswith(sdk["version"] + ".") or not set(sdk["features"]) <= set(features)
+                or "default" in features or "bundled" in features):
+            sys.exit(f"unexpected rusqlite resolution: {package['version']} {features}")
     if name == "libsqlite3-sys":
         if package["links"] != "sqlite3" or "sqlcipher" not in features or "bundled" in features:
             sys.exit(f"unexpected SQLite engine configuration: {package['links']}, {features}")
     elif package["links"] in ("sqlite3", "sqlcipher"):
         sys.exit(f"unexpected SQLite link declaration: {name}")
     if name == "ccstorlib-sqlcipher":
-        verify_sqlcipher(package, directory)
+        scripts = [Path(t["src_path"]).resolve() for t in package["targets"] if "custom-build" in t["kind"]]
+        if package["links"] is not None or scripts != [directory / "build.rs"]:
+            sys.exit(f"unexpected native link or non-local SQLCipher build script: {package['links']} {scripts}")
 if missing:
     sys.exit(f"unresolved unpacked packages: {sorted(missing)}")
-if engines != {"libsqlite3-sys": 1, "ccstorlib-sqlcipher": 1}:
-    sys.exit(f"expected one SQLite sys crate and one SQLCipher wrapper, resolved {dict(engines)}")
+if engines != {"rusqlite": 1, "libsqlite3-sys": 1, "ccstorlib-sqlcipher": 1}:
+    sys.exit(f"expected one SQLite engine, resolved {dict(engines)}")
 endef
 
 packaged-runtime: mode = runtime
@@ -171,7 +199,7 @@ from pathlib import Path
 target = Path(os.environ["CONSUMER_TARGET"]).resolve()
 outputs = list(target.rglob("build/ccstorlib-sqlcipher-*/output"))
 if len(outputs) != 1:
-    sys.exit(f"expected one SQLCipher build in the fresh runtime target, found {outputs}")
+    sys.exit(f"expected one SQLCipher build in the fresh consumer target, found {outputs}")
 output = outputs[0]
 directives = output.read_text().splitlines()
 if "cargo:rustc-link-lib=static:+whole-archive=sqlcipher" not in directives:
@@ -179,21 +207,17 @@ if "cargo:rustc-link-lib=static:+whole-archive=sqlcipher" not in directives:
 archives = [output.parent / "out" / name for name in ("libsqlcipher.a", "sqlcipher.lib")]
 if not any(path.is_file() and path.stat().st_size for path in archives):
     sys.exit(f"no SQLCipher archive built beside {output}")
-if "CCSTORLIB_UNPACKED_SET" in os.environ:
-    native = target.parents[1] / "support/ccstorlib-sqlcipher/Sources/SQLCipher"
-    inputs = {Path(line.split("=", 1)[1]).resolve() for line in directives if line.startswith("cargo:rerun-if-changed=")}
-    if not {native / "sqlite3.c", native / "include"} <= inputs:
-        sys.exit(f"SQLCipher build did not register the package-local inputs under {native}")
+native = target.parents[1] / "support/ccstorlib-sqlcipher/Sources/SQLCipher"
+inputs = {Path(line.split("=", 1)[1]).resolve() for line in directives if line.startswith("cargo:rerun-if-changed=")}
+if not {native / "sqlite3.c", native / "include"} <= inputs:
+    sys.exit(f"SQLCipher build did not register the package-local inputs under {native}")
 endef
 
-packaged-runtime: export VERIFY_NATIVE_BUILD = $(verify_native_build)
-packaged-runtime: consumer-inputs
+packaged-runtime packaged-installer: export VERIFY_NATIVE_BUILD = $(verify_native_build)
+packaged-runtime packaged-installer: consumer-inputs
 	@set -e; $(counted); \
-	run_counted $(CARGO) test --locked $(consumer_args) --target-dir "$$CONSUMER_TARGET" --test runtime; \
+	run_counted $(CARGO) test --locked $(consumer_args) --target-dir "$$CONSUMER_TARGET" --test $(mode); \
 	python3 -I -c "$$VERIFY_NATIVE_BUILD"
-
-packaged-installer: consumer-inputs
-	$(CARGO) check --locked $(consumer_args) --target-dir "$$CONSUMER_TARGET" --bin installer
 
 package_args = --offline --allow-dirty --manifest-path "$(MANIFEST)" -p "$(PACKAGE)"
 

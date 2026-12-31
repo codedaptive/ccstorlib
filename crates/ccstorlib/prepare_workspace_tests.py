@@ -19,14 +19,21 @@ class PrepareWorkspaceTests(unittest.TestCase):
                     "libs/IntellectusLib/rust": "intellectus-lib",
                 }
                 if migrations:
-                    roots["kits/PersistenceKit/migrations"] = "persistence-kit-schema-migrations"
-                files = {}
+                    roots["kits/PersistenceKit/rust/schema-migrations"] = "persistence-kit-schema-migrations"
+                files = {"Cargo.toml": b'[workspace.dependencies]\nserde_json = {version="1", features=["float_roundtrip"]}\n'}
+                core = {"intellectus-lib", "substrate-types"}
                 for root, name in roots.items():
                     manifest = f'[package]\nname = "{name}"\nversion = "1.2.3"\n'
+                    if name == "persistence-kit":
+                        manifest += '[dependencies]\nserde_json.workspace = true\n'
+                    if name == "persistence-kit-schema-migrations":
+                        manifest += '[dependencies]\npersistence-kit = {path=".."}\npostgres = "0.19"\n'
                     files[f"packages/{root}/Cargo.toml"] = manifest.encode()
                     files[f"packages/{root}/src/lib.rs"] = b"pub fn sample() {}"
                     files[f"packages/{root}/LICENSE"] = b"Apache-2.0"
                     files[f"packages/{root}/NOTICE"] = name.encode()
+                    notice = b"core rights\r\n" if name in core else b"system rights\r\n"
+                    files[f"packages/{root}/LICENSES_THIRD_PARTY.md"] = notice
                     files[f"packages/{root}/SOURCE.md"] = b"not for distribution"
                     files[f"packages/{root}/src/nested/NOTICE"] = b"unrelated"
                     files[f"packages/{root}/src/nested/Cargo.toml"] = b'[package]\nname = "other"'
@@ -50,10 +57,24 @@ class PrepareWorkspaceTests(unittest.TestCase):
                     self.assertEqual(manifest["package"]["version"], "1.2.3")
                     self.assertEqual(manifest["package"]["name"], "ccstorlib-" + name)
                     self.assertNotIn("migrations", manifest.get("features", {}))
+                    for path in ("LICENSE", "NOTICE", "LICENSES_THIRD_PARTY.md"):
+                        self.assertIn(path, manifest["package"]["include"])
+                    self.assertEqual(result[prefix + "LICENSES_THIRD_PARTY.md"],
+                                     b"core rights\r\n" if name in core else b"system rights\r\n")
+                    if name == "persistence-kit":
+                        self.assertEqual(manifest["dependencies"]["serde_json"],
+                                         {"version": "1", "features": ["float_roundtrip"]})
+                    if name == "persistence-kit-schema-migrations":
+                        self.assertEqual(manifest["dependencies"], {
+                            "persistence-kit": {"package": "ccstorlib-persistence-kit", "version": "=1.2.3",
+                                                "path": "../ccstorlib-persistence-kit"},
+                            "postgres": "0.19",
+                        })
                 native = "crates/ccstorlib-sqlcipher/Sources/SQLCipher/"
                 for path in ("sqlite3.c", "include/sqlite3.h", "include/module.modulemap", "LICENSE.md"):
                     self.assertEqual(result[native + path], b"original\r\n")
-                self.assertIn(b"original\r\n", result["crates/ccstorlib-sqlcipher/LICENSES_THIRD_PARTY.md"])
+                self.assertNotIn(b"original\r\n", result["crates/ccstorlib-sqlcipher/LICENSES_THIRD_PARTY.md"])
+                self.assertEqual(result["crates/ccstorlib-sqlcipher/build.rs"], b"original\r\n")
 
 
 if __name__ == "__main__":

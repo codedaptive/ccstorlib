@@ -37,8 +37,8 @@ def _native_files(paths):
 
 
 def _select_files(paths, manifests):
-    staged = {notice: notice for notice in _NOTICES}
-    required = list(_NOTICES)
+    staged = {path: path for path in (*_NOTICES, "Cargo.toml")}
+    required = [*_NOTICES, "Cargo.toml"]
     for root, manifest in manifests.items():
         folders = ["src"] + (["examples"] if "example" in manifest else [])
         prefixes = tuple(f"{root}/{folder}/" for folder in folders)

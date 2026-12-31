@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path, help="local Git repository, bare or not")
     parser.add_argument("--output", required=True, type=Path, help="new or empty directory")
-    parser.add_argument("--revision", default="b130a2b44d4d492eeb189b7f1415c9bedfbeba55", help="full commit SHA")
+    parser.add_argument("--revision", default="c2cbfc0faa52c90914293bc48dd5803fc3565b98", help="full commit SHA")
     args = parser.parse_args()
     try:
         roots, count = extract_source(args.source, args.output, args.revision)

@@ -13,13 +13,14 @@ from git_blobs import git_blobs
 from package_manifest import package_manifest
 from toml_output import toml_output
 
-_CORE_REVISION = "2fbefc04fe270c41b33640dea40355afe4a20ed1"
+_CORE_REVISION = "89690f05dcc94f3fc5474786b8386011bdda3a92"
 _CORE = {"packages/libs/SubstrateTypes/rust": "substrate-types",
          "packages/libs/IntellectusLib/rust": "intellectus-lib"}
 _SYSTEM = {"packages/kits/PersistenceKit/rust": "persistence-kit",
            "packages/libs/EstateEncryption/rust": "estate-encryption",
            "packages/libs/SQLCipher/rust": "sqlcipher"}
-_MIGRATIONS = "persistence_kit_schema_migrations"
+_MIGRATIONS = "packages/kits/PersistenceKit/rust/schema-migrations"
+_NOTICES = ("LICENSE", "NOTICE", "docs/LICENSES_THIRD_PARTY.md")
 _NATIVE = ("Sources/SQLCipher/sqlite3.c", "Sources/SQLCipher/include/sqlite3.h",
            "Sources/SQLCipher/include/module.modulemap", "Sources/SQLCipher/LICENSE.md")
 
@@ -28,50 +29,43 @@ def _core_files(tree, read):
     files = {}
     for root in _CORE:
         paths = [f"{root}/Cargo.toml", *(p for p in tree if p.startswith(f"{root}/src/") and p.endswith(".rs"))]
-        paths += ["LICENSE", "NOTICE"]
+        paths.extend(_NOTICES)
         blobs = read([tree[path][1] for path in paths])
         for path in paths:
             mode, oid = tree[path]
             if mode not in ("100644", "100755"):
                 raise ValueError(f"not a regular file: {path}")
-            files[f"{root}/{path.removeprefix(root + '/')}"] = blobs[oid]
+            destination = f"{root}/{Path(path).name}" if path in _NOTICES else path
+            files[destination] = blobs[oid]
     return files
 
 
 def _staged_files(staged):
     files = {}
-    prefixes = ("packages/kits/PersistenceKit/", *(root + "/" for root in _SYSTEM))
+    prefixes = tuple(root + "/" for root in _SYSTEM)
+    names = {"Cargo.toml", *(Path(path).name for path in _NOTICES)}
     for path in staged.rglob("*"):
         if path.is_symlink():
             raise ValueError(f"staged symlink: {path}")
         relative = path.relative_to(staged).as_posix()
-        if not relative.startswith(prefixes) or not path.is_file():
+        if relative != "Cargo.toml" and not relative.startswith(prefixes):
             continue
-        if path.suffix == ".rs" or path.name in ("Cargo.toml", "LICENSE", "NOTICE") or relative.endswith(_NATIVE):
+        if path.is_file() and (path.suffix == ".rs" or path.name in names or relative.endswith(_NATIVE)):
             files[relative] = path.read_bytes()
     return files
 
 
 def _manifests(files):
     manifests = {}
-    for root, expected in {**_SYSTEM, **_CORE}.items():
+    roots = _SYSTEM | _CORE
+    if f"{_MIGRATIONS}/Cargo.toml" in files:
+        roots[_MIGRATIONS] = "persistence-kit-schema-migrations"
+    for root, expected in roots.items():
         manifest = tomllib.loads(files[f"{root}/Cargo.toml"].decode())
         if manifest["package"]["name"] != expected:
             raise ValueError(f"expected {expected} in {root}")
         manifests[root] = manifest
-    migrations = {}
-    for path, data in files.items():
-        if not path.startswith("packages/kits/PersistenceKit/") or not path.endswith("/Cargo.toml"):
-            continue
-        if "src" in path.split("/") or "examples" in path.split("/"):
-            continue
-        manifest = tomllib.loads(data.decode())
-        name = manifest.get("package", {}).get("name", "")
-        if name.replace("-", "_") == _MIGRATIONS:
-            migrations[path.removesuffix("/Cargo.toml")] = manifest
-    if len(migrations) > 1:
-        raise ValueError(f"duplicate {_MIGRATIONS}")
-    return manifests | migrations
+    return manifests
 
 
 def _rust_source(path, root, files):
@@ -84,9 +78,8 @@ def _rust_source(path, root, files):
 
 
 def _package_files(root, manifest, files):
-    required = ["src/lib.rs", "LICENSE", "NOTICE"]
-    native = manifest["package"]["name"] == "sqlcipher"
-    if native:
+    required = ["src/lib.rs", *(Path(path).name for path in _NOTICES)]
+    if manifest["package"]["name"] == "sqlcipher":
         required.extend(["build.rs", *_NATIVE])
     selected = {name: files[f"{root}/{name}"] for name in required}
     prefixes = [f"{root}/src/"]
@@ -95,19 +88,17 @@ def _package_files(root, manifest, files):
     for path, data in files.items():
         if path == f"{root}/build.rs" or (path.startswith(tuple(prefixes)) and _rust_source(path, root, files)):
             selected[path.removeprefix(root + "/")] = data
-    if native:
-        selected["LICENSES_THIRD_PARTY.md"] = (b"Native SQLCipher sources (BSD-3-Clause)\n\n"
-                                               + selected["Sources/SQLCipher/LICENSE.md"])
     return selected
 
 
 def prepare_workspace(files):
     manifests = _manifests(files)
+    dependencies = tomllib.loads(files["Cargo.toml"].decode())["workspace"]["dependencies"]
     versions = {m["package"]["name"]: m["package"]["version"] for m in manifests.values()}
     workspace = {"workspace": {"resolver": "2", "members": ["crates/*"]}}
     output = {"Cargo.toml": toml_output(workspace).encode()}
     for root, upstream in manifests.items():
-        manifest = package_manifest(upstream, versions)
+        manifest = package_manifest(upstream, versions, {} if root in _CORE else dependencies)
         package = _package_files(root, upstream, files)
         package["Cargo.toml"] = toml_output(manifest).encode()
         prefix = f"crates/{manifest['package']['name']}"

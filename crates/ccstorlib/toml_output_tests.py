@@ -14,6 +14,12 @@ class TomlOutputTests(unittest.TestCase):
             {"package": {"description": 'Unicode 𝄞\n"quoted"\\\x7f', "autotests": False}},
             {"target": {'cfg(target_os = "linux")': {"dependencies": {"libc": "0.2"}}}},
             {"dependencies": {"a.b": {"features": ["x", "y"], "optional": True, "version": "=0.1.0"}}},
+            {"dependencies": {
+                "rusqlite": {"version": "0.44", "default-features": False,
+                             "features": ["cache", "sqlcipher", "limits", "modern_sqlite"]},
+                "serde_json": {"version": "1", "features": ["float_roundtrip"]},
+                "substrate-types": {"version": "=1.0.0-skeleton", "package": "ccstorlib-substrate-types"},
+            }},
             {"example": [{"name": "digest", "test": True}], "features": {"default": []}},
         ]:
             with self.subTest(tables=tables):
