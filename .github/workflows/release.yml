@@ -41,6 +41,7 @@ jobs:
           cargo package --locked --workspace
       - name: Publish dependencies before consumers and verify registry checksums
         env:
+          CARGO_TERM_COLOR: never
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_MASTER_TOKEN }}
         run: |
           set -euo pipefail
@@ -59,7 +60,24 @@ jobs:
             }
             found=$(lookup)
             if [[ -z "$found" ]]; then
-              cargo publish --locked --no-verify --registry crates-io -p "$name"
+              for attempt in 1 2 3 4; do
+                if message=$(cargo publish --locked --no-verify --registry crates-io -p "$name" 2>&1); then
+                  break
+                fi
+                if [[ "$attempt" == 4 || "$message" != *"status 429"* ]]; then
+                  echo "$message" >&2
+                  exit 1
+                fi
+                delay=605
+                if [[ "$message" =~ Please\ try\ again\ after\ (.+\ GMT) ]]; then
+                  delay=$(( $(date -d "${BASH_REMATCH[1]}" +%s) - $(date +%s) + 5 ))
+                  if (( delay < 5 )); then delay=5; fi
+                fi
+                echo "$name rate limited, checking again in $delay seconds"
+                sleep "$delay"
+                found=$(lookup)
+                [[ -z "$found" ]] || break
+              done
               for _ in {1..36}; do
                 found=$(lookup)
                 [[ -z "$found" ]] || break
