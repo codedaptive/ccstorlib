@@ -7,11 +7,11 @@ PYTHON_TESTS := $(addprefix $(LIB)/,$(addsuffix _tests.py,extract inspect_sdk sd
 UNIT := $(PYTHON_TESTS) $(LIB)/tests/unit.rs
 INTEGRATION := $(LIB)/tests/packaged_consumer.rs
 export CCSTORLIB_MAKE_ROOT := $(CURDIR)
-export CCSTORLIB_UNPACKED_CRATE CCSTORLIB_UNPACKED_SET DIR CLASS GROUP TEST_FILE
-export CONSUMER_MANIFEST CONSUMER_TARGET CONSUMER_DATA NATIVE_TARGET
+export DIR CLASS GROUP TEST_FILE
+export CONSUMER_MANIFEST CONSUMER_TARGET CONSUMER_DATA
 
 .PHONY: check clippy check-dir zone-check test-one zone-test-one test test-list clean tingclean
-.PHONY: package package-list native-package consumer-inputs packaged-runtime packaged-installer
+.PHONY: package package-list consumer-inputs packaged-runtime packaged-installer
 
 check:
 	$(CARGO) clippy --offline --workspace --all-targets --features ccstorlib/migrations -- -D warnings
@@ -33,8 +33,77 @@ run_counted() { \
 }
 endef
 
+define unpack_packages
+import os, sys, tarfile, tomllib
+from pathlib import Path
+
+def unpack(archive, destination):
+    if archive.is_symlink() or not archive.is_file():
+        sys.exit(f"expected regular Cargo archive: {archive}")
+    top = destination.parent / archive.stem
+    top.mkdir()
+    options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+    with tarfile.open(archive, "r:gz") as contents:
+        for entry in contents:
+            path = Path(entry.name)
+            if (not entry.isfile() or len(path.parts) < 2 or path.parts[0] != archive.stem
+                    or ".." in path.parts or "\\" in entry.name or ":" in entry.name
+                    or (destination.parent / path).exists()):
+                sys.exit(f"unsafe or duplicate entry in {archive}: {entry.name}")
+            contents.extract(entry, destination.parent, **options)
+    top.rename(destination)
+
+def check_manifest(directory, name, version):
+    manifest = tomllib.loads((directory / "Cargo.toml").read_text())
+    package = manifest["package"]
+    if (package["name"], package["version"]) != (name, version) or not (directory / "Cargo.toml.orig").is_file():
+        sys.exit(f"expected unpacked {name} {version} at {directory}")
+    if {"workspace", "patch", "replace"} & manifest.keys():
+        sys.exit(f"unexpected workspace or overrides in {directory}")
+    for scope in [manifest, *manifest.get("target", {}).values()]:
+        for group in ("dependencies", "build-dependencies", "dev-dependencies"):
+            for dep, spec in scope.get(group, {}).items():
+                if isinstance(spec, dict) and ({"git", "path", "workspace"} & spec.keys() or "version" not in spec):
+                    sys.exit(f"unnormalized dependency in {name}: {dep}")
+
+packages = tomllib.loads(Path("Cargo.lock").read_text())["package"]
+versions = {p["name"]: p["version"] for p in packages if "source" not in p}
+if len(versions) != 7 or "ccstorlib" not in versions:
+    sys.exit(f"expected seven ccstorlib workspace packages, got {versions}")
+support = Path(os.environ["CCSTORLIB_UNPACKED_SET"])
+facade = Path(os.environ["CCSTORLIB_UNPACKED_CRATE"])
+if sys.argv[1]:
+    archives = Path(sys.argv[1])
+    expected = {archives / f"{name}-{version}.crate" for name, version in versions.items()}
+    actual = set(archives.glob("*.crate"))
+    if actual != expected:
+        sys.exit(f"missing archives: {expected - actual}; unexpected archives: {actual - expected}")
+    support.mkdir()
+for name, version in versions.items():
+    directory = facade if name == "ccstorlib" else support / name
+    if sys.argv[1]:
+        unpack(archives / f"{name}-{version}.crate", directory)
+    check_manifest(directory, name, version)
+endef
+
+define prepare_packages
+archives=; \
+if [ -z "$${CCSTORLIB_UNPACKED_CRATE+x}$${CCSTORLIB_UNPACKED_SET+x}" ]; then \
+	root=$$(mktemp -d "$${CCSTORLIB_MAKE_ROOT%/*}/ccstorlib-packages.XXXXXXXX"); \
+	archives="$$root/target/package"; \
+	printf 'Cargo archives: %s\n' "$$archives"; \
+	$(CARGO) package --offline --workspace --no-verify --target-dir "$$root/target"; \
+	export CCSTORLIB_UNPACKED_SET="$$root/unpacked" CCSTORLIB_UNPACKED_CRATE="$$root/unpacked/ccstorlib"; \
+else \
+	: "$${CCSTORLIB_UNPACKED_CRATE:?supply both unpacked inputs or neither}" "$${CCSTORLIB_UNPACKED_SET:?supply both unpacked inputs or neither}"; \
+fi; \
+python3 -I -B -c "$$UNPACK_PACKAGES" "$$archives"; \
+printf 'CCSTORLIB_UNPACKED_CRATE=%s\nCCSTORLIB_UNPACKED_SET=%s\n' "$$CCSTORLIB_UNPACKED_CRATE" "$$CCSTORLIB_UNPACKED_SET"
+endef
+
 test-one zone-test-one: check-dir
 
+test test-one zone-test-one: export UNPACK_PACKAGES = $(unpack_packages)
 test test-one zone-test-one:
 	@set -ef; $(counted); \
 	case "$${GROUP:-$${CLASS:-unit}}" in \
@@ -57,8 +126,7 @@ test test-one zone-test-one:
 			*.rs) \
 				features=; \
 				if [ "$$file" = '$(INTEGRATION)' ]; then \
-					test -f "$${CCSTORLIB_UNPACKED_CRATE:?supply unpacked ccstorlib outside the checkout}/Cargo.toml"; \
-					test -d "$${CCSTORLIB_UNPACKED_SET:?supply unpacked support crates outside the checkout}"; \
+					$(prepare_packages); \
 				else \
 					features=--features=migrations; \
 				fi; \
@@ -226,14 +294,6 @@ package_args = --offline --allow-dirty --manifest-path "$(MANIFEST)" -p "$(PACKA
 
 package package-list:
 	$(CARGO) package $(package_args) $(if $(filter package-list,$@),--list)
-
-native-package: PACKAGE = ccstorlib-sqlcipher
-native-package:
-	@set -e; mkdir "$${NATIVE_TARGET:?set NATIVE_TARGET to a new build directory}"; \
-	$(CARGO) package $(package_args) --target-dir "$$NATIVE_TARGET"; \
-	for file in LICENSE NOTICE LICENSES_THIRD_PARTY.md Sources/SQLCipher/LICENSE.md Sources/SQLCipher/sqlite3.c Sources/SQLCipher/include/sqlite3.h; do \
-		test -s "$$NATIVE_TARGET/package/$(PACKAGE)"-*/"$$file" || { printf '%s\n' "missing from package: $$file" >&2; exit 1; }; \
-	done
 
 clean:
 	@if [ ! -d "$(CURDIR)/target" ] || [ -L "$(CURDIR)/target" ]; then echo "clean: no build output owned by $(CURDIR); nothing removed"; exit 0; fi; \
