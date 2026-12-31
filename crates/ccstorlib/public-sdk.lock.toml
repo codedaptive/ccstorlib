@@ -62,11 +62,15 @@ manifest = "packages/libs/SQLCipher/rust/Cargo.toml"
 version = "0.1.0"
 native_source = "packages/libs/SQLCipher/Sources/SQLCipher"
 native_license = "packages/libs/SQLCipher/Sources/SQLCipher/LICENSE.md"
+amalgamation_bytes = 9830403
 build_script = "packages/libs/SQLCipher/rust/build.rs"
 original_build_sha256 = "5caa6e50617e8e9836ce5defe5cf9678ecc39399cdebf9dfe726d81818dd410e"
+engine_version_source = "packages/libs/SQLCipher/rust/src/vendored_engine_version.rs"
+original_engine_version_sha256 = "89ff55370d352624a740ce7d7234033b6e8f486c04417e9b05b977a654b4d417"
 
 [moot-system.sqlcipher.packaged_sha256]
 "build.rs" = "5bf6e4b5a192c185c52dc293c8a3ac4cf4668b4a6c031664da11d63987f2dd77"
+"src/vendored_engine_version.rs" = "05f383dd5e5d08c6f8f3a8f2d3b914b11c6f245c7631c9cc25874bc341aa0ab2"
 "Sources/SQLCipher/LICENSE.md" = "2a2826f6acf46fa650730cf42cbb22a642be33a7ef119c9c4f4bf6daf3bef48e"
 "Sources/SQLCipher/sqlite3.c" = "db565bf8e296879ea1056b77e2ea57a36c3272c0c17f93bbc893614628984c7b"
 "Sources/SQLCipher/include/module.modulemap" = "d954abf5e0b3888e87a6568fcf1d46935261875c5e7e5de3f6fca4f0e3005329"

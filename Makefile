@@ -96,6 +96,9 @@ for name, directory in {"ccstorlib": scratch / "package", **support}.items():
         verify_digest(directory / Path(original).name, sdk["sha256"][original])
 for relative, digest in system["sqlcipher"]["packaged_sha256"].items():
     verify_digest(support["ccstorlib-sqlcipher"] / relative, digest)
+amalgamation = support["ccstorlib-sqlcipher"] / "Sources/SQLCipher/sqlite3.c"
+if amalgamation.stat().st_size != system["sqlcipher"]["amalgamation_bytes"]:
+    sys.exit(f"wrong packaged SQLCipher amalgamation size: {amalgamation.stat().st_size}")
 
 spec = tomllib.loads((lib / "tests/packaged_fixture/Cargo.toml").read_text())
 spec["test"] = [test for test in spec["test"] if test["name"] == sys.argv[1]]

@@ -1,5 +1,7 @@
 """Write the ccstorlib source packages into a new or empty directory."""
+import hashlib
 import os
+import tomllib
 from pathlib import Path
 
 from git_blobs import git_blobs
@@ -7,12 +9,28 @@ from sdk_layout import sdk_layout
 
 _BUILD_OLD = b'manifest_dir.join("..").join("Sources").join("SQLCipher")'
 _BUILD_NEW = b'manifest_dir.join("Sources").join("SQLCipher")'
+_VERSION_SOURCE = "packages/libs/SQLCipher/rust/src/vendored_engine_version.rs"
+_VERSION_OLD = b'join("../Sources/SQLCipher")'
+_VERSION_NEW = b'join("Sources/SQLCipher")'
 
 
-def _relocate_build_script(script):
-    if script.count(_BUILD_OLD) != 1:
-        raise ValueError("SQLCipher build.rs does not have the one expected source path")
-    return script.replace(_BUILD_OLD, _BUILD_NEW)
+def _pinned_digests(revision):
+    """Return the locked SQLCipher digests when revision is the pinned public commit, else None."""
+    system = tomllib.loads(Path(__file__).with_name("public-sdk.lock.toml").read_text())["moot-system"]
+    return system["sqlcipher"] if revision == system["commit"] else None
+
+
+def _relocate_sources(files, build_script, digests):
+    """Point the SQLCipher source paths inside the crate, checking each original against any locked digest."""
+    changes = [(build_script, _BUILD_OLD, _BUILD_NEW, "original_build_sha256")]
+    if _VERSION_SOURCE in files:
+        changes.append((_VERSION_SOURCE, _VERSION_OLD, _VERSION_NEW, "original_engine_version_sha256"))
+    for name, old, new, key in changes:
+        if digests and hashlib.sha256(files[name]).hexdigest() != digests[key]:
+            raise ValueError(f"{name} differs from the pinned original")
+        if files[name].count(old) != 1:
+            raise ValueError(f"{name} does not have the one expected source path")
+        files[name] = files[name].replace(old, new)
 
 
 def _within(path, base):
@@ -35,7 +53,7 @@ def extract_source(source, output, revision):
     roots, _, staged, build_script = sdk_layout(tree, read)
     blobs = read([tree[path][1] for path in staged.values()])
     files = {name: blobs[tree[path][1]] for name, path in staged.items()}
-    files[build_script] = _relocate_build_script(files[build_script])
+    _relocate_sources(files, build_script, _pinned_digests(revision))
     for name, data in files.items():
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
